@@ -3721,6 +3721,9 @@
       "discharging_cutoff_capacity": {
         "name": "SOC Limite de Décharge"
       },
+      "hardware_reserve_soc": {
+        "name": "SOC de Secours"
+      },
       "charge_to_soc": {
         "name": "Charger jusqu'à SOC"
       },

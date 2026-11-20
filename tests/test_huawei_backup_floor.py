@@ -166,3 +166,70 @@ def test_the_plan_sizes_its_charge_against_the_reserve():
     assert target(35.0) > target(None)
     # A reserve below the minimum changes nothing.
     assert target(5.0) == target(None)
+
+
+# ---------------------------------------------------------------- slider
+# Local build only: the slider is not part of the upstream pull request.
+def _slider_driver(blocks=None, **kw):
+    from .test_huawei_driver import _hass_with_services  # noqa: F401
+
+    return HuaweiSolarDriver(
+        kw.pop("hass", MagicMock()), "1.2.3.4", port=502, slave_id=4,
+        battery_device_id=kw.pop("device_id", "dev"),
+        client=kw.pop("client", None) or _fake_client(blocks), **kw,
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_slider_is_offered_when_the_register_answers():
+    driver = _slider_driver({**_LIVE_BLOCKS, 47102: [350]})
+    await driver.connect()
+    (definition,) = driver.number_definitions
+    assert definition["key"] == "hardware_reserve_soc"
+    assert (definition["min"], definition["max"], definition["unit"]) == (0, 100, "%")
+    # One entity for the register, not a slider and a sensor.
+    assert all(d["key"] != "hardware_reserve_soc" for d in driver.sensor_definitions)
+
+
+@pytest.mark.asyncio
+async def test_no_slider_where_the_register_does_not_answer():
+    driver = _slider_driver(dict(_LIVE_BLOCKS))
+    await driver.connect()
+    assert driver.number_definitions == []
+    assert await driver.write_control("hardware_reserve_soc", 350) is False
+    assert any(d["key"] == "hardware_reserve_soc" for d in driver.sensor_definitions)
+
+
+@pytest.mark.asyncio
+async def test_no_slider_for_the_invalid_marker():
+    driver = _slider_driver({**_LIVE_BLOCKS, 47102: [0xFFFF]})
+    await driver.connect()
+    assert driver.number_definitions == []
+
+
+@pytest.mark.asyncio
+async def test_direct_mode_writes_the_reserve_to_its_register():
+    from unittest.mock import AsyncMock
+
+    client = _fake_client({**_LIVE_BLOCKS, 47102: [350]})
+    client.async_write_registers = AsyncMock(return_value=True)
+    driver = _slider_driver(client=client, direct_write=True, device_id="")
+    await driver.connect()
+    assert await driver.write_control("hardware_reserve_soc", 400) is True
+    client.async_write_registers.assert_awaited_once_with(47102, [400])
+
+
+@pytest.mark.asyncio
+async def test_service_mode_writes_the_reserve_through_huawei_solar():
+    from .test_huawei_driver import _hass_with_services
+
+    hass = _hass_with_services()
+    driver = _slider_driver({**_LIVE_BLOCKS, 47102: [350]}, hass=hass)
+    driver._resolve_entity = lambda name: f"number.{name}"
+    await driver.connect()
+    assert await driver.write_control("hardware_reserve_soc", 400) is True
+    hass.services.async_call.assert_awaited_once_with(
+        "number", "set_value",
+        {"entity_id": "number.storage_backup_power_state_of_charge", "value": 40.0},
+        blocking=True,
+    )

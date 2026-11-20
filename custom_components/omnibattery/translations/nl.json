@@ -3721,6 +3721,9 @@
       "discharging_cutoff_capacity": {
         "name": "SOC Ontlaadgrens"
       },
+      "hardware_reserve_soc": {
+        "name": "Back-upladestand"
+      },
       "charge_to_soc": {
         "name": "Laden tot SOC"
       },

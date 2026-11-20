@@ -3721,6 +3721,9 @@
       "discharging_cutoff_capacity": {
         "name": "SOC Mínimo de Descarga"
       },
+      "hardware_reserve_soc": {
+        "name": "SOC de Respaldo"
+      },
       "charge_to_soc": {
         "name": "Cargar hasta SOC"
       },

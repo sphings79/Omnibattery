@@ -3721,6 +3721,9 @@
       "discharging_cutoff_capacity": {
         "name": "Entlade-SOC-Grenzwert"
       },
+      "hardware_reserve_soc": {
+        "name": "Backup-Power Ladestand"
+      },
       "charge_to_soc": {
         "name": "Laden bis SOC"
       },

@@ -3716,6 +3716,9 @@
       "discharging_cutoff_capacity": {
         "name": "Discharging Cutoff Capacity"
       },
+      "hardware_reserve_soc": {
+        "name": "Backup Power SOC"
+      },
       "charge_to_soc": {
         "name": "Charge To SOC"
       },
