@@ -411,6 +411,11 @@ def resolve_battery_version(battery_config, name: str | None = None) -> str:
     return version
 
 
+# Local patch: custom Venus D firmware discharges down to 5 %. The limit is
+# enforced in software, so the device itself must allow it as well.
+_VENUS_D_MIN_SOC_FLOOR = 5
+
+
 class MarstekModbusDriver(BatteryDriver):
     """Modbus-TCP driver for a single Marstek battery."""
 
@@ -453,6 +458,11 @@ class MarstekModbusDriver(BatteryDriver):
                     traits.min_soc_range[2],
                 ),
                 max_soc_low=int(DriverCapabilities.charge_cutoff_range[0]),
+            )
+        if version == "vD":
+            traits = replace(
+                traits,
+                min_soc_range=(_VENUS_D_MIN_SOC_FLOOR, *traits.min_soc_range[1:]),
             )
         return traits
 
@@ -649,7 +659,13 @@ class MarstekModbusDriver(BatteryDriver):
         # Hardware SOC cut-off registers only exist on v2 (v3/vA/vD enforce in
         # software — REGISTER_MAP carries None). MPPT/PV and alarm registers exist
         # only when their logical keys are present in this model's definitions.
+        discharge_cutoff_range = DriverCapabilities.discharge_cutoff_range
+        if version == "vD":
+            discharge_cutoff_range = (
+                float(_VENUS_D_MIN_SOC_FLOOR), discharge_cutoff_range[1]
+            )
         self._capabilities = DriverCapabilities(
+            discharge_cutoff_range=discharge_cutoff_range,
             hardware_soc_cutoff=REGISTER_MAP.get(version, {}).get("charging_cutoff_capacity") is not None,
             has_force_mode=REGISTER_MAP.get(version, {}).get("force_mode") is not None,
             push_telemetry=False,
