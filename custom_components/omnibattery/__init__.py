@@ -14584,13 +14584,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if mode_manager is not None:
                         mode_manager.raise_unconfirmed(coordinator)
 
-                # Disable RS485 Control Mode (return control to battery's internal logic)
-                _LOGGER.info("Disabling RS485 control mode for %s", coordinator.name)
-                if coordinator.capabilities.has_rs485_control:
-                    await coordinator.set_rs485_control(False)
-                    await asyncio.sleep(0.1)
-
-                _LOGGER.info("%s: Shutdown complete - all control registers reset", coordinator.name)
+                # Local patch: RS485 control mode is left as it is. Another
+                # controller shares these batteries and needs it to stay on.
+                _LOGGER.info("%s: Shutdown complete - power commands reset", coordinator.name)
             except Exception as e:
                 _LOGGER.error("Error shutting down battery %s: %s", coordinator.name, e)
 
