@@ -194,7 +194,7 @@ async def test_unloading_hands_nothing_back(monkeypatch, read_only):
     if read_only:
         assert coordinator.driver.calls == []
     else:
-        assert coordinator.driver.calls == ["standby", "set_rs485_control:False"]
+        assert coordinator.driver.calls == ["standby"]
 
 
 # ------------------------------------------------------------ entities

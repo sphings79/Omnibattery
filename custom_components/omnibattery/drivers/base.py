@@ -1303,6 +1303,15 @@ class BatteryDriver(ABC):
         """
         return []
 
+    def hands_off_reason(self) -> Optional[str]:
+        """Why nothing at all may be written to the device right now, or None.
+
+        Unlike :meth:`is_self_managed`, which only takes the battery out of
+        automatic control, this also blocks manual commands, setup, reconnect
+        and unload writes.
+        """
+        return None
+
     def is_self_managed(self, data: dict) -> bool:
         """Whether the device is running its own routine and ignores setpoints.
 

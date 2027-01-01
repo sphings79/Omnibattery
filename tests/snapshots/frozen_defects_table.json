@@ -286,7 +286,7 @@
     "keeps_stored_taper_flag": false,
     "max_soc_low": 50,
     "min_soc_range": [
-     5,
+     12,
      50,
      12
     ],
@@ -319,7 +319,7 @@
     "keeps_stored_taper_flag": false,
     "max_soc_low": 50,
     "min_soc_range": [
-     5,
+     12,
      50,
      12
     ],
@@ -682,7 +682,7 @@
     "keeps_stored_taper_flag": false,
     "max_soc_low": 50,
     "min_soc_range": [
-     5,
+     12,
      50,
      12
     ],
@@ -715,7 +715,7 @@
     "keeps_stored_taper_flag": false,
     "max_soc_low": 50,
     "min_soc_range": [
-     5,
+     12,
      50,
      12
     ],
@@ -3058,7 +3058,7 @@
     "keeps_stored_taper_flag": false,
     "max_soc_low": 50,
     "min_soc_range": [
-     5,
+     12,
      50,
      12
     ],
@@ -3091,7 +3091,7 @@
     "keeps_stored_taper_flag": false,
     "max_soc_low": 50,
     "min_soc_range": [
-     5,
+     12,
      50,
      12
     ],

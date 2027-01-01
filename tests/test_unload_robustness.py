@@ -125,7 +125,7 @@ def test_a_failed_last_poll_does_not_skip_the_final_stop(monkeypatch):
     _unload(monkeypatch, battery)
     battery.standby.assert_awaited_once()
     battery.driver.connect.assert_not_awaited()
-    battery.set_rs485_control.assert_awaited_once_with(False)
+    battery.set_rs485_control.assert_not_awaited()
 
 
 def test_a_closed_link_is_opened_once_for_the_final_stop(monkeypatch):

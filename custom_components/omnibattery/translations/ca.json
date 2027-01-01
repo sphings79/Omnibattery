@@ -3235,6 +3235,9 @@
       "discharging_cutoff_capacity": {
         "name": "Límit de Fi de Descàrrega"
       },
+      "custom_fw_effective_floor": {"name": "Límit de descàrrega efectiu"},
+      "custom_fw_lock": {"name": "Bloqueig del microprogramari", "state": {"free": "Lliure", "discharge_locked": "Descàrrega bloquejada", "charge_locked": "Càrrega bloquejada", "both_locked": "Totes dues bloquejades"}},
+      "custom_fw_hands_off": {"name": "Rutina del microprogramari", "state": {"none": "Cap", "calibration": "Calibratge", "offgrid_source": "Font de càrrega sense xarxa"}},
       "hardware_reserve_soc": {
         "name": "SOC de Reserva"
       },

@@ -3235,6 +3235,9 @@
       "discharging_cutoff_capacity": {
         "name": "Seuil de Fin de Décharge"
       },
+      "custom_fw_effective_floor": {"name": "Limite de décharge effective"},
+      "custom_fw_lock": {"name": "Blocage du micrologiciel", "state": {"free": "Libre", "discharge_locked": "Décharge bloquée", "charge_locked": "Charge bloquée", "both_locked": "Les deux bloquées"}},
+      "custom_fw_hands_off": {"name": "Routine du micrologiciel", "state": {"none": "Aucune", "calibration": "Étalonnage", "offgrid_source": "Source de charge hors réseau"}},
       "hardware_reserve_soc": {
         "name": "SOC de Secours"
       },

@@ -3235,6 +3235,9 @@
       "discharging_cutoff_capacity": {
         "name": "Límite de Fin de Descarga"
       },
+      "custom_fw_effective_floor": {"name": "Límite de descarga efectivo"},
+      "custom_fw_lock": {"name": "Bloqueo del firmware", "state": {"free": "Libre", "discharge_locked": "Descarga bloqueada", "charge_locked": "Carga bloqueada", "both_locked": "Ambas bloqueadas"}},
+      "custom_fw_hands_off": {"name": "Rutina del firmware", "state": {"none": "Ninguna", "calibration": "Calibración", "offgrid_source": "Fuente de carga sin red"}},
       "hardware_reserve_soc": {
         "name": "SOC de Respaldo"
       },

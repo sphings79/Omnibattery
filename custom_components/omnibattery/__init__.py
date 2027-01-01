@@ -3364,13 +3364,13 @@ class ChargeDischargeController:
                 # The zero delivery during calibration is not a fault.
                 self._non_responsive.clear(coordinator)
                 _LOGGER.info(
-                    "[%s] SOC calibration started - out of automatic control",
+                    "[%s] Running its own routine - out of automatic control",
                     coordinator.name,
                 )
             else:
                 calibrating.discard(coordinator)
                 _LOGGER.info(
-                    "[%s] SOC calibration finished - back to automatic control",
+                    "[%s] Own routine finished - back to automatic control",
                     coordinator.name,
                 )
             self._reset_battery_ownership_state(coordinator)
@@ -5080,6 +5080,30 @@ class ChargeDischargeController:
             else:
                 self.remove_discharge_block("min_soc", coordinator=coordinator)
 
+    def _refresh_custom_fw_blocks(self) -> None:
+        """Keep orders away from a battery its own firmware has locked."""
+        for coordinator in self.coordinators:
+            data = getattr(coordinator, "data", None)
+            data = data if isinstance(data, dict) else {}
+            if data.get("custom_fw_charge_lock") is True:
+                self.set_charge_block(
+                    "firmware_charge_lock", "firmware_charge_lock",
+                    {"battery": coordinator.name,
+                     "limit": data.get("custom_fw_charge_limit")},
+                    coordinator=coordinator,
+                )
+            else:
+                self.remove_charge_block("firmware_charge_lock", coordinator=coordinator)
+            if data.get("custom_fw_discharge_lock") is True:
+                self.set_discharge_block(
+                    "firmware_discharge_lock", "firmware_discharge_lock",
+                    {"battery": coordinator.name,
+                     "floor": data.get("hardware_reserve_soc")},
+                    coordinator=coordinator,
+                )
+            else:
+                self.remove_discharge_block("firmware_discharge_lock", coordinator=coordinator)
+
     def _refresh_price_reserve_blocks(self) -> None:
         """Hold the battery in the slots the Dynamic Pricing plan holds (#888).
 
@@ -5271,6 +5295,7 @@ class ChargeDischargeController:
         self._refresh_normal_balance_blocks()
         self._refresh_battery_charge_limit_blocks()
         self._refresh_battery_discharge_limit_blocks()
+        ChargeDischargeController._refresh_custom_fw_blocks(self)
         self._refresh_price_reserve_blocks()
         # Last: the deliberate-export setpoint guards on the blocker registry
         # every line above has just rebuilt, so it must read it complete.
@@ -8961,6 +8986,15 @@ class ChargeDischargeController:
         re-commanded forever.
         """
         is_charge = direction == "charge"
+        data = coordinator.data if isinstance(coordinator.data, dict) else {}
+        # The firmware's own lock or pause: nothing to deliver, no fault.
+        if is_charge and (
+            data.get("custom_fw_charge_lock") is True
+            or data.get("custom_fw_charge_pause") is True
+        ):
+            return
+        if not is_charge and data.get("custom_fw_discharge_lock") is True:
+            return
         delivered_power = _delivered_toward(
             coordinator.data or {}, actual_power, is_charge=is_charge
         )
@@ -9413,6 +9447,10 @@ class ChargeDischargeController:
         former = ChargeDischargeController._offgrid_former(self)
         for coordinator in self.coordinators:
             if coordinator is former:
+                continue
+            data = getattr(coordinator, "data", None)
+            # Charging from its off-grid source passes the house meter by.
+            if isinstance(data, dict) and data.get("custom_fw_hands_off") == "offgrid_source":
                 continue
             observed = is_observed(coordinator)
             if not observed and not ChargeDischargeController._is_battery_manual_owned(

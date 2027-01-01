@@ -3232,6 +3232,9 @@
       "discharging_cutoff_capacity": {
         "name": "Discharging Cutoff"
       },
+      "custom_fw_effective_floor": {"name": "Effective discharge floor"},
+      "custom_fw_lock": {"name": "Firmware lock", "state": {"free": "Free", "discharge_locked": "Discharge locked", "charge_locked": "Charge locked", "both_locked": "Both locked"}},
+      "custom_fw_hands_off": {"name": "Firmware routine", "state": {"none": "None", "calibration": "Calibration", "offgrid_source": "Off-grid charge source"}},
       "hardware_reserve_soc": {
         "name": "Backup Power SOC"
       },

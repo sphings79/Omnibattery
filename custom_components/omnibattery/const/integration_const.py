@@ -279,6 +279,8 @@ CONF_AUTONOMOUS_REQUESTED_MODE = "autonomous_requested_mode"
 # Per battery: Omnibattery reads it and never writes to it (its own app or
 # integration runs it). Absent = False.
 CONF_BATTERY_READ_ONLY = "read_only"
+# Stored on a battery once its custom firmware identification block was seen.
+CONF_CUSTOM_FW = "custom_fw"
 CONF_PREDICTIVE_CHARGING_OVERRIDDEN = "predictive_charging_overridden"
 CONF_WEEKLY_FULL_CHARGE_DAY = "weekly_full_charge_day"
 CONF_ENABLE_WEEKLY_FULL_CHARGE_DELAY = "enable_weekly_full_charge_delay"

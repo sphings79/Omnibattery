@@ -23,11 +23,13 @@ from dataclasses import replace
 import logging
 import math
 import time
+import time
 from typing import Optional
 
 from ..const import (
     CELL_VOLTAGE_KEYS_V3,
     CONF_BATTERY_VERSION,
+    CONF_CUSTOM_FW,
     CONF_DC_PV_CONNECTED,
     CONF_RS485_GATEWAY,
     CONF_SERIAL_PORT,
@@ -50,6 +52,7 @@ from ..const import (
     REGISTER_MAP,
 )
 from ..infra.modbus_helpers import decode_registers
+from . import marstek_custom_fw as custom_fw
 from .marstek_alarms import decode_alarms, with_alarm_registers
 from .marstek_client import BLOCK_REFUSED, MarstekModbusClient
 from .marstek_flow import MARSTEK_SETUP
@@ -282,7 +285,8 @@ def _load_definitions(version: str) -> dict[str, list[dict]]:
     return definitions
 
 
-_MAX_BLOCK_REGISTERS = 125  # Modbus caps one read at 125 holding registers.
+# Venus D stock hangs on 123-125 registers over Modbus TCP.
+_MAX_BLOCK_REGISTERS = 122
 
 
 def _register_width(defn: dict) -> int:
@@ -415,6 +419,10 @@ def resolve_battery_version(battery_config, name: str | None = None) -> str:
 # enforced in software, so the device itself must allow it as well.
 _VENUS_D_MIN_SOC_FLOOR = 5
 
+# How long to wait before asking again for an identification block that did not
+# answer. No answer is not "no block".
+_CUSTOM_FW_RETRY_S = 60.0
+
 
 class MarstekModbusDriver(BatteryDriver):
     """Modbus-TCP driver for a single Marstek battery."""
@@ -459,7 +467,7 @@ class MarstekModbusDriver(BatteryDriver):
                 ),
                 max_soc_low=int(DriverCapabilities.charge_cutoff_range[0]),
             )
-        if version == "vD":
+        if version == "vD" and battery_config.get(CONF_CUSTOM_FW) is True:
             traits = replace(
                 traits,
                 min_soc_range=(_VENUS_D_MIN_SOC_FLOOR, *traits.min_soc_range[1:]),
@@ -547,6 +555,15 @@ class MarstekModbusDriver(BatteryDriver):
         self._serial_port = serial_port
         self._rs485_gateway = bool(rs485_gateway)
         self._dc_pv_connected = bool(dc_pv_connected)
+        # Custom firmware: None until the identification block says otherwise.
+        # Injected definitions (tests) are never probed.
+        self.custom_firmware: Optional[custom_fw.CustomFirmware] = None
+        self._custom_fw_resolved = definitions is not None
+        self._custom_fw_next_probe = 0.0
+        # connect() asked and got no answer: ask again from the poll.
+        self._custom_fw_unanswered = False
+        self._custom_fw_state: dict = {}
+        self._custom_fw_power_class: Optional[int] = None
         self._is_v3_family = version in _V3_FAMILY
         self._slave_id = slave_id
 
@@ -660,10 +677,6 @@ class MarstekModbusDriver(BatteryDriver):
         # software — REGISTER_MAP carries None). MPPT/PV and alarm registers exist
         # only when their logical keys are present in this model's definitions.
         discharge_cutoff_range = DriverCapabilities.discharge_cutoff_range
-        if version == "vD":
-            discharge_cutoff_range = (
-                float(_VENUS_D_MIN_SOC_FLOOR), discharge_cutoff_range[1]
-            )
         self._capabilities = DriverCapabilities(
             discharge_cutoff_range=discharge_cutoff_range,
             hardware_soc_cutoff=REGISTER_MAP.get(version, {}).get("charging_cutoff_capacity") is not None,
@@ -717,6 +730,8 @@ class MarstekModbusDriver(BatteryDriver):
         if self._version != "vD":
             return False
         ceiling = max_power_for_battery_version(self._version, ems_version)
+        if self._custom_fw_power_class:
+            ceiling = min(ceiling, self._custom_fw_power_class)
         self._ems_version = ems_version
         changed = (
             self._capabilities.max_charge_power_w != ceiling
@@ -808,6 +823,8 @@ class MarstekModbusDriver(BatteryDriver):
         return self._capabilities
 
     def active_alarms(self, data: dict) -> list[DriverAlarm]:
+        if self.custom_firmware is not None:
+            return decode_alarms(data) + custom_fw.decode_alarms(data)
         return decode_alarms(data)
 
     _MODEL_LABELS: dict[str, str] = {
@@ -829,6 +846,10 @@ class MarstekModbusDriver(BatteryDriver):
 
     @property
     def sensor_definitions(self) -> list[dict]:
+        own = custom_fw.SENSOR_DEFINITIONS if self.custom_firmware else []
+        return self._model_sensor_definitions() + own
+
+    def _model_sensor_definitions(self) -> list[dict]:
         if not self._pack_soc_capable:
             return self._definitions["sensor"]
         # A family still being probed hides nothing, since "has not answered yet"
@@ -944,7 +965,102 @@ class MarstekModbusDriver(BatteryDriver):
         self._bms_recovered_at = None
         self._last_good_soc = None
         self._pending_zero_soc = False
-        return await self._client.async_connect()
+        connected = await self._client.async_connect()
+        if connected:
+            await self._detect_custom_firmware()
+            await self.refresh_custom_state()
+        return connected
+
+    # --- custom firmware ----------------------------------------------------
+
+    async def _detect_custom_firmware(self) -> None:
+        """Read the identification block, once. No answer means ask again later."""
+        if self._custom_fw_resolved or time.monotonic() < self._custom_fw_next_probe:
+            return
+        self._custom_fw_next_probe = time.monotonic() + _CUSTOM_FW_RETRY_S
+        self._client.unit_id = self._slave_id
+        registers = await self._client.async_read_block(
+            custom_fw.IDENTIFICATION_REGISTER,
+            custom_fw.IDENTIFICATION_COUNT,
+            block_key="custom_fw_identification",
+        )
+        if registers is BLOCK_REFUSED:
+            self._custom_fw_resolved = True
+            return
+        if not isinstance(registers, list):
+            self._custom_fw_unanswered = True
+            return
+        self._custom_fw_resolved = True
+        firmware = custom_fw.parse_identification(registers, self._version)
+        if firmware is not None:
+            self._adopt_custom_firmware(firmware)
+
+    def _adopt_custom_firmware(self, firmware) -> None:
+        self.custom_firmware = firmware
+        definitions = custom_fw.poll_definitions(firmware)
+        self._definitions = {**self._definitions, "all": self._definitions["all"] + definitions}
+        for defn in definitions:
+            self._telemetry_index[defn["key"]] = (defn["register"], defn["data_type"], None)
+        blocks = _derive_register_blocks(definitions)
+        self._register_blocks = self._register_blocks + blocks
+        grouped: set[str] = set()
+        for block in blocks:
+            keys = tuple(m["key"] for m in block["members"])
+            self._read_groups.append(ReadGroup(scan_interval=block["scan_interval"], keys=keys))
+            grouped.update(keys)
+        self._read_groups.extend(
+            ReadGroup(scan_interval=defn["scan_interval"], keys=(defn["key"],))
+            for defn in definitions
+            if defn["key"] not in grouped
+        )
+        if self._version == "vD":
+            self._capabilities = replace(
+                self._capabilities,
+                discharge_cutoff_range=(
+                    float(_VENUS_D_MIN_SOC_FLOOR),
+                    self._capabilities.discharge_cutoff_range[1],
+                ),
+            )
+        _LOGGER.info(
+            "[%s] Custom firmware detected: project %d, build %d, features 0x%08X",
+            getattr(self._client, "host", "?"),
+            firmware.project, firmware.build, firmware.features,
+        )
+
+    @property
+    def has_custom_firmware(self) -> bool:
+        return self.custom_firmware is not None
+
+    async def refresh_custom_state(self) -> None:
+        """Read the settings and states that decide what may be written."""
+        if self.custom_firmware is None:
+            return
+        await self.read_telemetry(
+            [d["key"] for d in custom_fw.poll_definitions(self.custom_firmware)]
+        )
+
+    def hands_off_reason(self) -> Optional[str]:
+        return custom_fw.hands_off_reason(self._custom_fw_state)
+
+    def is_self_managed(self, data: dict) -> bool:
+        return self.hands_off_reason() is not None
+
+    def _follow_custom_state(self, snapshot: dict) -> None:
+        """Keep the state cache and publish what the control layer reads."""
+        fresh = {k: v for k, v in snapshot.items() if k.startswith("custom_fw_")}
+        if not fresh:
+            return
+        self._custom_fw_state.update(fresh)
+        floor = custom_fw.hardware_floor(fresh.get("custom_fw_dod"))
+        if floor is not None:
+            snapshot["hardware_reserve_soc"] = floor
+        power_class = fresh.get("custom_fw_power_class")
+        if power_class in custom_fw.POWER_CLASSES:
+            self._custom_fw_power_class = power_class
+            self.update_ems_version(self._ems_version)
+        snapshot["custom_fw_hands_off"] = (
+            self.hands_off_reason() or custom_fw.HANDS_OFF_NONE
+        )
 
     async def close(self) -> None:
         await self._client.async_close()
@@ -1224,6 +1340,8 @@ class MarstekModbusDriver(BatteryDriver):
         passes one :class:`ReadGroup`'s keys per call, so a block group resolves to
         a single block read and a singleton group to one register read.
         """
+        if self._custom_fw_unanswered and not self._custom_fw_resolved:
+            await self._detect_custom_firmware()
         self._client.unit_id = self._slave_id
         wanted = list(keys) if keys is not None else list(self._telemetry_index)
         pending = set(wanted)
@@ -1295,6 +1413,7 @@ class MarstekModbusDriver(BatteryDriver):
         for key in _PACK_POWER_KEYS & snapshot.keys():
             if snapshot[key] is not None:
                 snapshot[key] = _pack_power_w(snapshot[key])
+        self._follow_custom_state(snapshot)
         return snapshot
 
     # --- control (write) ----------------------------------------------------
@@ -1337,10 +1456,23 @@ class MarstekModbusDriver(BatteryDriver):
         if None in (charge_reg, discharge_reg, force_reg):
             return SetpointResult(ok=False, net_power_w=0, confirmed=False, failure_reason="missing_registers")
 
-        ok1 = await self._client.async_write_register(discharge_reg, discharge)
-        ok2 = await self._client.async_write_register(charge_reg, charge)
-        ok3 = await self._client.async_write_register(force_reg, force_mode)
-        if not (ok1 and ok2 and ok3):
+        results = []
+        busy = False
+        for reg, value in (
+            (discharge_reg, discharge), (charge_reg, charge), (force_reg, force_mode),
+        ):
+            results.append(await self._client.async_write_register(reg, value))
+            if not results[-1] and (
+                getattr(self._client, "last_write_exception_code", None)
+                == custom_fw.EXCEPTION_DEVICE_BUSY
+            ):
+                busy = True
+        if busy and self.custom_firmware is not None:
+            # A state of the device, not a fault: nothing was ordered.
+            return SetpointResult(
+                ok=True, net_power_w=0, confirmed=True, exact=False, applied={},
+            )
+        if not all(results):
             return SetpointResult(
                 ok=False, net_power_w=applied_net, confirmed=False,
                 failure_reason="modbus_write_failed",
@@ -1495,6 +1627,9 @@ class MarstekModbusDriver(BatteryDriver):
         cutoff_discharge_reg = self.get_register("discharging_cutoff_capacity")
         if cutoff_discharge_reg is not None:
             ok &= await self._write_config_register(cutoff_discharge_reg, int(min_soc_pct / 0.1))
+        if self.custom_firmware is not None:
+            # 44002/44003 are kept by the firmware: the poll adopts them.
+            return bool(ok)
         max_charge_reg = self.get_register("max_charge_power")
         if max_charge_reg is not None:
             ok &= await self._write_config_register(

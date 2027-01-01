@@ -86,8 +86,6 @@ def _old_soc_selector_limits(brand, battery_version="v2"):
         if (brand == "marstek" or brand not in BRANDS) and REGISTER_MAP.get(battery_version, {}).get("discharging_cutoff_capacity") is None:
             min_hi = int(DriverCapabilities.discharge_cutoff_range[1])
             max_lo = int(DriverCapabilities.charge_cutoff_range[0])
-            if battery_version == "vD":
-                min_lo = 5  # local patch: Venus D custom firmware
     return min_lo, min_hi, min_default, max_lo, 100, 100
 
 
@@ -132,8 +130,7 @@ def test_traits_of_every_brand(brand):
 @pytest.mark.parametrize("version", ["v3", "vA", "vD"])
 def test_marstek_software_soc_versions_widen_the_ranges(version):
     traits = registry.DRIVERS["marstek"].traits_for({"battery_version": version})
-    floor = 5 if version == "vD" else 12  # local patch: Venus D custom firmware
-    assert traits.min_soc_range == (floor, 50, 12)
+    assert traits.min_soc_range == (12, 50, 12)
     assert traits.max_soc_low == 50
 
 

@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from ..const import (
     CONF_BATTERY_MANUAL_MODE_ENABLED,
     CONF_BATTERY_READ_ONLY,
+    CONF_CUSTOM_FW,
     CONF_BATTERY_VERSION,
     CONF_DC_PV_CONNECTED,
     CONF_SLAVE_ID,
@@ -30,6 +31,7 @@ from ..const import (
     BURST_POLL_WINDOW_S,
     BURST_POLL_INTERVAL_S,
 )
+from ..control.custom_fw import update_locks
 from ..drivers.base import (
     DriverContext,
     KEY_MAX_DISCHARGE_POWER,
@@ -159,6 +161,44 @@ def _persist_device_cap(coordinator, key: str, value: int) -> None:
     if persist is None:
         return
     persist(key, int(value))
+
+
+def _hands_off_reason(coordinator) -> str | None:
+    """The driver's reason to write nothing at all, or None."""
+    ask = getattr(getattr(coordinator, "driver", None), "hands_off_reason", None)
+    reason = ask() if callable(ask) else None
+    return reason if isinstance(reason, str) else None
+
+
+def _has_custom_firmware(coordinator) -> bool:
+    """Whether the driver detected a custom firmware on the battery."""
+    driver = getattr(coordinator, "driver", None)
+    return getattr(driver, "has_custom_firmware", False) is True
+
+
+async def _follow_custom_firmware(coordinator) -> None:
+    """After a poll: remember the detection, judge the locks, resume control."""
+    if not _has_custom_firmware(coordinator):
+        return
+    if not coordinator._custom_fw_persisted:
+        coordinator._custom_fw_persisted = True
+        coordinator.persist_battery_config(CONF_CUSTOM_FW, True)
+    update_locks(coordinator)
+    reason = _hands_off_reason(coordinator)
+    previous, coordinator._hands_off_previous = coordinator._hands_off_previous, reason
+    if reason != previous:
+        _LOGGER.info(
+            "[%s] %s", coordinator.name,
+            f"Firmware routine active ({reason}) - writing nothing" if reason
+            else "Firmware routine finished - taking control again",
+        )
+    if (
+        previous is not None
+        and reason is None
+        and coordinator.capabilities.has_rs485_control
+        and not coordinator.rs485_user_disabled
+    ):
+        await coordinator.set_rs485_control(True)
 
 
 def _sync_device_reported_limits(coordinator) -> tuple[str, ...]:
@@ -480,6 +520,8 @@ class MarstekVenusDataUpdateCoordinator(DataUpdateCoordinator):
         # The user's choice to only read this battery: nothing is written to it
         # (see ``_refuses_write``) and shared code treats it as observed.
         self.read_only = battery_config.get(CONF_BATTERY_READ_ONLY) is True
+        self._custom_fw_persisted = battery_config.get(CONF_CUSTOM_FW) is True
+        self._hands_off_previous = None
         driver_cls = driver_class(self.brand)
         self.traits = traits_for_brand(self.brand, battery_config)
         full_charge_voltage_taper_enabled = battery_config.get(
@@ -1094,10 +1136,14 @@ class MarstekVenusDataUpdateCoordinator(DataUpdateCoordinator):
                 # Skip if the user explicitly disabled RS485 via the switch.
                 # Already inside self.lock, so call the driver directly (the
                 # set_rs485_control wrapper would re-acquire the lock and deadlock).
+                if _has_custom_firmware(self):
+                    # A routine may have started while the link was down.
+                    await self.driver.refresh_custom_state()
                 if (
                     self.capabilities.has_rs485_control
                     and not self.rs485_user_disabled
                     and not is_read_only(self)
+                    and _hands_off_reason(self) is None
                 ):
                     if await self.driver.set_rs485_control(True):
                         self._last_rs485_reenable_success = True
@@ -1630,6 +1676,8 @@ class MarstekVenusDataUpdateCoordinator(DataUpdateCoordinator):
         ):
             self.data["battery_total_energy"] = self.battery_capacity_kwh
 
+        await _follow_custom_firmware(self)
+
         # Detect new alarm/fault bits and send HA notifications
         await self._alarm_notifier.check(self.driver.active_alarms(self.data))
 
@@ -1735,6 +1783,9 @@ class MarstekVenusDataUpdateCoordinator(DataUpdateCoordinator):
         """
         if not any(d["key"] == key for d in self.number_definitions):
             return
+        # A custom firmware keeps these values: a zero there was set on purpose.
+        if _has_custom_firmware(self) or _hands_off_reason(self) is not None:
+            return
         now = time.monotonic()
         if now - self._power_limit_restored_at.get(key, float("-inf")) < POWER_LIMIT_RESTORE_COOLDOWN_S:
             return
@@ -1750,15 +1801,21 @@ class MarstekVenusDataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("[%s] Restored %s to %d W", self.name, key, value)
 
     def _refuses_write(self, what: str) -> bool:
-        """True for a read-only battery: the caller writes nothing and reports it.
+        """True when nothing may be written: the caller writes nothing and reports it.
+
+        Read-only batteries, and a device running a routine of its own.
 
         The one rule every write entry point below shares. ``apply_power`` has
         its own refusal (``can_take_setpoint``), which read-only also answers.
         """
-        if not is_read_only(self):
-            return False
-        _LOGGER.debug("[%s] Read-only battery: %s not written", self.name, what)
-        return True
+        if is_read_only(self):
+            _LOGGER.debug("[%s] Read-only battery: %s not written", self.name, what)
+            return True
+        reason = _hands_off_reason(self)
+        if reason is not None:
+            _LOGGER.debug("[%s] Left alone (%s): %s not written", self.name, reason, what)
+            return True
+        return False
 
     async def write_control(self, key: str, value: int, do_refresh: bool = True):
         """Command a single logical control to a wire value via the driver.
@@ -1832,7 +1889,7 @@ class MarstekVenusDataUpdateCoordinator(DataUpdateCoordinator):
         # for every caller -- including the 0 W writes those paths use to idle a
         # battery. Reported as a clean no-op rather than a failure: nothing went
         # wrong, there is simply nothing to command.
-        if not can_take_setpoint(self):
+        if not can_take_setpoint(self) or _hands_off_reason(self) is not None:
             _LOGGER.debug(
                 "[%s] Ignoring %d W setpoint - this battery accepts no power command",
                 self.name, net_power_w,

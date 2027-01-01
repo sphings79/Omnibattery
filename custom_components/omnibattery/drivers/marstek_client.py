@@ -487,6 +487,9 @@ class MarstekModbusClient:
         """
         attempt = 0
         current_retry_delay = retry_delay
+        # Why the device refused, for callers that must tell a busy device
+        # (exception 6) from a fault.
+        self.last_write_exception_code = None
         
         while attempt < max_retries:
             # Skip connection check for write operations too
@@ -504,7 +507,10 @@ class MarstekModbusClient:
                     # Inter-message spacing (see async_read_register).
                     if self._message_wait_sec and not self._is_shutting_down:
                         await asyncio.sleep(self._message_wait_sec)
-                return not result.isError()
+                if result.isError():
+                    self.last_write_exception_code = getattr(result, "exception_code", None)
+                    return False
+                return True
 
             except (ConnectionException, ModbusIOException, asyncio.TimeoutError):
                 if self._is_shutting_down:

@@ -3235,6 +3235,9 @@
       "discharging_cutoff_capacity": {
         "name": "Entladeschlussgrenze"
       },
+      "custom_fw_effective_floor": {"name": "Wirksame Entladegrenze"},
+      "custom_fw_lock": {"name": "Firmware-Sperre", "state": {"free": "Frei", "discharge_locked": "Entladen gesperrt", "charge_locked": "Laden gesperrt", "both_locked": "Beides gesperrt"}},
+      "custom_fw_hands_off": {"name": "Firmware-Ablauf", "state": {"none": "Keiner", "calibration": "Kalibrierung", "offgrid_source": "Netzunabhängige Ladequelle"}},
       "hardware_reserve_soc": {
         "name": "Notstrom-Ladestand"
       },

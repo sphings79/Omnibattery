@@ -3235,6 +3235,9 @@
       "discharging_cutoff_capacity": {
         "name": "Ontlaadafkapgrens"
       },
+      "custom_fw_effective_floor": {"name": "Effectieve ontlaadgrens"},
+      "custom_fw_lock": {"name": "Firmwareblokkering", "state": {"free": "Vrij", "discharge_locked": "Ontladen geblokkeerd", "charge_locked": "Laden geblokkeerd", "both_locked": "Beide geblokkeerd"}},
+      "custom_fw_hands_off": {"name": "Firmwareroutine", "state": {"none": "Geen", "calibration": "Kalibratie", "offgrid_source": "Netonafhankelijke laadbron"}},
       "hardware_reserve_soc": {
         "name": "Back-up-SOC"
       },
