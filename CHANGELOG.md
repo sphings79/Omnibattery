@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.1.1.1] - 2027-01-01
+
+Fork release: upstream 2.1.1 plus the changes below.
+
+### Added
+
+- **Marstek custom firmware**: detected from its identification block, every function only with its feature bit. Without the block nothing changes.
+  - The discharge floor set in the battery (48002) is the floor Omnibattery plans with.
+  - The battery's discharge lock and charge limit, including their release margins, keep it out of discharging or charging while they hold. The charge lock has no register, so Omnibattery follows it itself and counts a state between limit and release as locked after a restart.
+  - During a calibration or while charging from an off-grid source the battery is left alone: no setpoints, no RS485 mode, no settings.
+  - A write refused as busy (exception 6) is not a fault. The charge and discharge power settings 44002/44003 are no longer written back.
+  - The maximum power follows the power class, and firmware alarms are reported.
+  - Read-only sensors: effective discharge floor, firmware lock, hands-off reason.
+- **Huawei**: a slider for the backup power SOC.
+
+### Changed
+
+- **Venus D**: a minimum SOC of 5 % is possible with the custom firmware; stock firmware keeps 12 %.
+- **RS485 control mode** is not switched off when the integration is unloaded.
+
 ## [2.1.1] - 2027-01-01
 
 ### Fixed
