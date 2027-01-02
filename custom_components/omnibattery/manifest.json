@@ -24,13 +24,13 @@
   "documentation": "https://github.com/sphings79/omnibattery-custom-fw-edition",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/ffunes/omnibattery/issues",
+  "issue_tracker": "https://github.com/sphings79/omnibattery-custom-fw-edition/issues",
   "requirements": [
     "numpy>=1.26.0",
     "ocpp>=2.1.0",
     "pymodbus>=3.8.0"
   ],
-  "version": "2.1.1.2",
+  "version": "2.1.1.3",
   "zeroconf": [
     "_modbus._tcp.local."
   ]

@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.1.3] - 2027-01-02
+
+### Changed
+
+- The *Report a problem* link of the integration points to this fork's issues.
+
 ## [2.1.1.2] - 2027-01-02
 
 ### Changed

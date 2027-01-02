@@ -11,9 +11,9 @@ body:
 
         A bug means that **Omnibattery behaves unexpectedly after it has been installed and configured successfully**.
 
-        If you need help installing the integration, connecting a battery, choosing settings, or understanding how something works, please [ask in Q&A](https://github.com/ffunes/Omnibattery/discussions/new?category=q-a) instead.
+        This is the Custom FW Edition, a fork. Please report here only what happens with this edition, not in the original repository.
 
-        Search existing issues first and test with the latest Omnibattery release. Reports without enough information to reproduce or investigate the problem may be moved to Discussions or closed.
+        Search existing issues first and test with the latest Omnibattery release. Reports without enough information to reproduce or investigate the problem may be closed.
 
         > Do not publish passwords, tokens, API keys, complete serial numbers, IP addresses, or other personal information.
 
@@ -126,7 +126,7 @@ body:
       options:
         - label: I am using the latest available Omnibattery release and restarted Home Assistant after updating.
           required: true
-        - label: I searched the documentation, existing issues, and existing discussions.
+        - label: I searched the documentation and existing issues.
           required: true
         - label: I can reproduce this unexpected behavior; this is not a request for installation or configuration help.
           required: true
