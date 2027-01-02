@@ -1,6 +1,6 @@
 {
   "domain": "omnibattery",
-  "name": "Omnibattery",
+  "name": "OmniBattery Custom FW Edition",
   "after_dependencies": [
     "recorder",
     "esphome",
@@ -21,7 +21,7 @@
       "registered_devices": true
     }
   ],
-  "documentation": "https://github.com/ffunes/omnibattery",
+  "documentation": "https://github.com/sphings79/omnibattery-custom-fw-edition",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/ffunes/omnibattery/issues",
@@ -30,7 +30,7 @@
     "ocpp>=2.1.0",
     "pymodbus>=3.8.0"
   ],
-  "version": "2.1.1.1",
+  "version": "2.1.1.2",
   "zeroconf": [
     "_modbus._tcp.local."
   ]

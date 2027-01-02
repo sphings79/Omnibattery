@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1.2] - 2027-01-02
+
+### Changed
+
+- The fork is now called **OmniBattery Custom FW Edition**, repository `sphings79/omnibattery-custom-fw-edition`. The integration domain, entities and settings are unchanged.
+- The README shows the differences from the original and links to the related projects.
+
 ## [2.1.1.1] - 2027-01-01
 
 Fork release: upstream 2.1.1 plus the changes below.

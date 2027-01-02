@@ -1,6 +1,59 @@
-# Omnibattery for Home Assistant
+# OmniBattery Custom FW Edition
 
 ![Logo](assets/logo-github.png)
+
+A fork of [ffunes/OmniBattery](https://github.com/ffunes/Omnibattery) for the **Marstek Venus D with [custom firmware](https://github.com/sphings79/marstek-venus-d-custom-firmware)**. It is not the original and not supported by its author. The integration domain is still `omnibattery`, so only one of the two can be installed at a time.
+
+## Differences from the original
+
+### With the custom firmware
+
+The firmware is recognised by its identification block, and each function is used only if the firmware announces it. A battery with stock firmware behaves as in the original.
+
+| Topic | Original OmniBattery | Custom FW Edition |
+|---|---|---|
+| Discharge floor | Its own setting | Plans with the floor stored in the battery (register 48002) |
+| Minimum SOC | 12 % | 5 % possible |
+| Discharge lock and charge limit of the battery | Unknown, keeps sending setpoints | The battery is left out while they hold, release margins included |
+| Calibration and off-grid charging | Keeps controlling | Hands off: no setpoints, no RS485 mode, no settings |
+| Write refused as busy (exception 6) | Treated as a fault | Not a fault |
+| Charge and discharge power settings (44002/44003) | Written back | Never written back |
+| Maximum power | Fixed per model | Follows the power class |
+| Extra sensors | None | Effective discharge floor, firmware lock, hands-off reason, firmware alarms |
+
+### Independent of the firmware
+
+| Topic | Original OmniBattery | Custom FW Edition |
+|---|---|---|
+| RS485 control mode when the integration is unloaded | Switched off | Left on |
+| Huawei backup power SOC | No control | Slider |
+
+## Related projects
+
+| Project | What it does |
+|---|---|
+| [Marstek Venus D custom firmware](https://github.com/sphings79/marstek-venus-d-custom-firmware) | The firmware this edition is made for: local control over Modbus TCP, no cloud |
+| [Marstek Modbus Suite](https://github.com/sphings79/marstek-modbus-suite) | Home Assistant integration with its own panel: every register, every pack, every cell |
+| [Marstek Custom FW Modbus Proxy](https://github.com/sphings79/marstek-custom-fw-modbus-proxy) | Home Assistant add-on that lets several clients share one battery |
+
+The Suite and the proxy are optional.
+
+## Installation
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=sphings79&repository=omnibattery-custom-fw-edition&category=integration)
+
+Add `https://github.com/sphings79/omnibattery-custom-fw-edition` as a custom repository of the type *Integration*, install **OmniBattery Custom FW Edition** and restart Home Assistant.
+
+**Coming from the original OmniBattery**
+
+1. Create a full Home Assistant backup.
+2. Delete the OmniBattery integration under *Settings → Devices & services*.
+3. Remove the original repository in the Marketplace, add this one, install and restart.
+4. Add the OmniBattery integration again and choose to restore the previous configuration.
+
+## About OmniBattery
+
+Everything below is the original description and applies to this edition as well.
 
 **Omnibattery** is your one stop Home Assistant integration designed to monitor and control pluggable solar batteries. A battery is optional: with none, it manages an EV charger from the grid meter and the electricity prices. As of today, the following batteries are supported:
 
@@ -49,7 +102,7 @@
 
 ## Support
 
-If you find this integration useful, you can support my work:
+If you find OmniBattery useful, you can support its original author, ffunes:
 
 <a href="https://ko-fi.com/ffunes" target="_blank"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_dark.png" alt="Support me on Ko-fi" width="150"></a>
 ## Documentation
@@ -70,18 +123,6 @@ Full documentation (configuration, features, entities, troubleshooting) is avail
 | Home Assistant | Recent version (tested on 2024.x+) |
 | Solar panels *(optional)* | Without panels the battery still follows home consumption and charges from the grid in cheap hours; leave the solar forecast and production sensors empty. |
 | Solar forecast *(optional)* | Prefer a sensor providing the production remaining today in kWh (Solcast, Forecast.Solar, …); whole-day sensors remain supported during the transition. |
-
-## Installation
-
-**HACS (Recommended)**
-
-[![Open your Home Assistant instance and add a custom repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ffunes&repository=Omnibattery&category=integration)
-
-Search for "Omnibattery", install, and restart Home Assistant.
-
-**Manual**
-
-Download the release zip, extract the `omnibattery` folder, copy it to your Home Assistant `custom_components` directory, and restart.
 
 ### Upgrading from Marstek Venus Energy Manager
 
